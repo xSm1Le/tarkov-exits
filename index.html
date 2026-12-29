@@ -138,6 +138,7 @@ function place(){
   $('world').style.transform=`translate(${x}px,${y}px) scale(${k})`;
   const hit=a=>used.some(b=>a[0]<b[2]+1&&a[2]+1>b[0]&&a[1]<b[3]+1&&a[3]+1>b[1]);
   items.forEach(i=>{i.sx=i.x*k+x; i.sy=i.y*k+y; i.pin.style.transform=`translate(${i.sx}px,${i.sy}px)`; used.push([i.sx-10,i.sy-10,i.sx+10,i.sy+10])});
+  const z=$('zoom'); if(z.offsetWidth) used.push([z.offsetLeft,z.offsetTop,z.offsetLeft+z.offsetWidth,z.offsetTop+z.offsetHeight]);
   [...items].sort((a,b)=>(b===sel)-(a===sel)||isOpen(b.e)-isOpen(a.e)).forEach(i=>{
     const {w,h,sx,sy}=i, g=i===sel?18:14, opt=[[sx+g,sy-h/2],[sx-g-w,sy-h/2],[sx-w/2,sy-g-h],[sx-w/2,sy+g],[sx+g-4,sy-g-h+4],[sx-g-w+4,sy-g-h+4],[sx+g-4,sy+g-4],[sx-g-w+4,sy+g-4]];
     const inside=o=>o[0]>=2&&o[1]>=2&&o[0]+w<=W-2&&o[1]+h<=H-2;
