@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tarkov Extract-Karten</title>
+<meta name="description" content="Einfache Karte für neue Tarkov-Spieler: Map wählen, PMC oder Scav, und du siehst nur die Exits.">
+<meta property="og:title" content="Tarkov Extract-Karten">
+<meta property="og:description" content="Map wählen, Exits sehen. Mehr nicht.">
+<meta property="og:type" content="website">
+<style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fonts/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
+:root{--bg:#14170f;--panel:#1c2016;--line:#3a412e;--ink:#eeecdf;--dim:#b3b29d;--open:#a3ea68;--need:#ffa043;--cond:"Barlow Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+button,select{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+i{display:inline-block;width:15px;height:15px;border-radius:50%;flex:none;background:var(--open);box-shadow:0 0 0 2px #0b0d08}
+i.need{background:#0b0d08;border:4px solid var(--need)}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#map{height:48px;padding:0 40px 0 12px;margin-left:-12px;border:0;border-radius:4px;background:no-repeat right 12px center/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5l6 6 6-6' fill='none' stroke='%23eeecdf' stroke-width='2.5'/%3E%3C/svg%3E");appearance:none;font:700 30px/1 var(--cond);text-overflow:ellipsis}
+#map:hover{background-color:#282d1f}
+#map option,#map optgroup{font:16px Barlow,system-ui,sans-serif;background:var(--panel)}
+#role{display:flex;flex:none;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+#role button{min-height:46px;padding:0 18px;border:0;background:none;color:var(--dim);font:600 19px/1 var(--cond)}
+#role button[aria-pressed=true]{background:var(--ink);color:#14170f}
+@media (max-width:480px){#map{font-size:25px}#role button{padding:0 13px}}
+</style>
+<header>
+  <h1>Tarkov Extract-Karten</h1>
+  <select id="map" aria-label="Map auswählen"></select>
+  <div id="role" role="group" aria-label="Ich spiele als">
+    <button id="r-pmc" data-v="pmc">PMC</button><button id="r-scav" data-v="scav">Scav</button>
+  </div>
+</header>
+
+<style>
+#stage{position:relative;overflow:hidden;background:#0d0f09;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#stage.move #world{will-change:transform}
+#pins{position:absolute;inset:0;pointer-events:none}
+#pins>*{position:absolute;left:0;top:0;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.pin{width:36px;height:36px;margin:-18px 0 0 -18px;padding:0;border:0;background:none;display:grid;place-items:center}
+.pin i{width:18px;height:18px}
+.pin.sel i{width:26px;height:26px;box-shadow:0 0 0 3px #fff}
+.name{font:600 18px/1 var(--cond);padding:4px 6px;background:#0d0f09e6;border-radius:3px}
+.name.sel{background:var(--ink);color:#14170f;z-index:3}
+#msg{position:absolute;left:16px;right:16px;top:14px;margin:0;text-align:center;color:var(--dim);pointer-events:none}
+#zoom{position:absolute;right:12px;bottom:12px;display:grid;background:var(--panel);border:1px solid var(--line);border-radius:4px}
+#zoom button{width:46px;height:46px;border:0;background:none;font:600 25px/1 var(--cond)}
+#zoom button+button{border-top:1px solid var(--line)}
+@media (pointer:coarse){#zoom{display:none}}
+#card{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(430px,calc(100% - 24px));padding:14px 16px;background:var(--ink);color:#14170f;border-radius:6px;box-shadow:0 6px 24px #000a}
+#card b{display:block;font:700 25px/1.05 var(--cond)}
+#card p{margin:5px 0 0}#card small{display:block;margin-top:5px;font-size:14px;color:#55563f}
+</style>
+<main id="stage" aria-label="Karte" tabindex="0">
+  <div id="world"></div>
+  <div id="pins"></div>
+  <p id="msg">Karte lädt …</p>
+  <div id="zoom"><button id="z-in" aria-label="Vergrößern">+</button><button id="z-out" aria-label="Verkleinern">−</button></div>
+  <div id="card" role="status" hidden></div>
+</main>
+
+<style>
+footer{display:flex;flex-wrap:wrap;gap:4px 22px;align-items:center;padding:9px 16px;background:var(--panel);border-top:1px solid var(--line)}
+footer span{display:inline-flex;align-items:center;gap:9px}
+footer small{font-size:13px;color:var(--dim);flex:1 1 100%}footer a{color:inherit}
+</style>
+<footer>
+  <span><i></i>immer offen</span>
+  <span><i class="need"></i>braucht etwas, antippen</span>
+  <span>Im Raid zweimal O drücken: zeigt deine Exits</span>
+  <small id="credit"></small>
+</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const stage=$('stage'), pins=$('pins'), shadow=$('world').attachShadow({mode:'open'});
+let MAPS=[], M=null, items=[], sel=null, view={k:1,x:0,y:0}, fitK=1, token=0, draw=0, role='pmc', last='ground-zero';
+try{const s=JSON.parse(localStorage.getItem('extract-karten')||'{}'); if(s.role==='scav') role='scav'; if(s.map) last=s.map}catch(e){}
+const save=()=>{try{localStorage.setItem('extract-karten',JSON.stringify({map:M.id,role}))}catch(e){}};
+const isOpen=e=>e.open||(role==='scav'&&e.scavOpen);
+
+// Spielkoordinaten [x,z] -> Zeichnung
+function project(e){
+  if(e.q) return e.q;
+  const a=M.proj.rot*Math.PI/180, c=Math.cos(a), s=Math.sin(a), r=([x,z])=>[x*c-z*s,-(x*s+z*c)], [p,q,o]=[r(M.proj.b[0]),r(M.proj.b[1]),r(e.p)];
+  return [0,1].map(i=>(o[i]-Math.min(p[i],q[i]))/Math.abs(p[i]-q[i])*[M.w,M.h][i]);
+}
+
+async function openMap(id){
+  M=MAPS.find(m=>m.id===id)||MAPS[0]; const my=++token; save(); $('map').value=M.id;
+  if(location.hash.slice(1)!==M.id) history.replaceState(null,'','#'+M.id);
+  shadow.innerHTML=''; pins.innerHTML=''; items=[]; select(null); $('msg').textContent='Karte lädt …';
+  const cc='<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de">CC BY-NC-SA 4.0</a>';
+  $('credit').innerHTML=({svg:`Karte: <a href="https://github.com/the-hideout/tarkov-dev-svg-maps">Shebuka u. a.</a>, ${cc}, Farben geändert. `,re3mr:`Karte: <a href="https://reemr.se">re3mr</a>, ${cc}, zugeschnitten. `}[M.credit]||'')+'Daten: <a href="https://tarkov.dev">tarkov.dev</a> und <a href="https://escapefromtarkov.fandom.com/wiki/Map_of_Tarkov">Wiki</a>, 29.12.2026. Gilt nicht für die PvP-Season. Inoffizielles Fanprojekt.';
+  fit();
+  try{
+    let node;
+    if(M.file.endsWith('.webp')){node=new Image(); node.src='maps/'+M.file; node.alt=''; node.draggable=false; await node.decode()}
+    else{const r=await fetch('maps/'+M.file+'.svg'); if(!r.ok) throw 0; node=document.importNode(new DOMParser().parseFromString(await r.text(),'image/svg+xml').documentElement,true)}
+    if(my!==token) return;
+    node.style.cssText=`display:block;width:${M.w}px;height:${M.h}px`; shadow.replaceChildren(node);
+  }catch(e){ if(my===token) $('msg').textContent='Karte konnte nicht geladen werden. Lade die Seite neu.'; return }
+  floor(M.base); build();
+}
+// Die passende Etage erscheint automatisch, wenn ein Exit gewählt wird
+function floor(f){
+  shadow.querySelectorAll('svg>g[id]').forEach(g=>{ if(!M.floors.includes(g.id)) return; const on=g.id===f; g.style.display=on||(g.id===M.base&&M.id!=='the-lab')?'':'none'; g.style.opacity=on?1:.28 });
+}
+
+function build(){
+  pins.innerHTML=''; sel=null; $('card').hidden=true;
+  items=M.ex.filter(e=>e.s==='both'||e.s===role).map(e=>{
+    const [x,y]=project(e), pin=document.createElement('button'), name=document.createElement('div');
+    pin.className='pin'; pin.innerHTML=isOpen(e)?'<i></i>':'<i class="need"></i>'; pin.setAttribute('aria-label',e.n); name.className='name'; name.textContent=e.n; pins.append(pin,name);
+    const it={e,x,y,pin,name,w:name.offsetWidth,h:name.offsetHeight}; pin.onclick=name.onclick=()=>select(it); return it;
+  });
+  $('msg').textContent=items.length?M.msg||'':'Auf dieser Map gibt es keine Scav-Exits.';
+  update();
+}
+const update=()=>{if(!draw) draw=requestAnimationFrame(()=>{draw=0; place()})};
+function place(){
+  const {k,x,y}=view, W=stage.clientWidth, H=stage.clientHeight, used=[];
+  $('world').style.transform=`translate(${x}px,${y}px) scale(${k})`;
+  const hit=a=>used.some(b=>a[0]<b[2]+1&&a[2]+1>b[0]&&a[1]<b[3]+1&&a[3]+1>b[1]);
+  items.forEach(i=>{i.sx=i.x*k+x; i.sy=i.y*k+y; i.pin.style.transform=`translate(${i.sx}px,${i.sy}px)`; used.push([i.sx-10,i.sy-10,i.sx+10,i.sy+10])});
+  [...items].sort((a,b)=>(b===sel)-(a===sel)||isOpen(b.e)-isOpen(a.e)).forEach(i=>{
+    const {w,h,sx,sy}=i, g=i===sel?18:14, opt=[[sx+g,sy-h/2],[sx-g-w,sy-h/2],[sx-w/2,sy-g-h],[sx-w/2,sy+g],[sx+g-4,sy-g-h+4],[sx-g-w+4,sy-g-h+4],[sx+g-4,sy+g-4],[sx-g-w+4,sy+g-4]];
+    const inside=o=>o[0]>=2&&o[1]>=2&&o[0]+w<=W-2&&o[1]+h<=H-2;
+    const o=opt.find(o=>inside(o)&&!hit([o[0],o[1],o[0]+w,o[1]+h]))||(i===sel?opt.find(inside)||opt[0]:null);
+    i.name.style.visibility=o?'':'hidden';
+    if(o){i.name.style.transform=`translate(${o[0]}px,${o[1]}px)`; used.push([o[0],o[1],o[0]+w,o[1]+h])}
+  });
+}
+function select(it){
+  sel=it; items.forEach(i=>{i.pin.classList.toggle('sel',i===it); i.name.classList.toggle('sel',i===it)});
+  $('card').hidden=!it; floor(it&&it.e.f||M.base);
+  if(it){const e=it.e, o=isOpen(e); $('card').innerHTML=`<b>${esc(e.n)}</b><p>${o?'Immer offen. ':''}${e.t&&!(role==='scav'&&e.scavOpen)?esc(e.t):o?'Hinlaufen und warten, bis der Countdown abläuft.':''}</p>${e.d?`<small>Im deutschen Spiel: ${esc(e.d)}</small>`:''}`;
+    const need=$('card').offsetHeight+44; if(it.y*view.k+view.y>stage.clientHeight-need) set({...view,y:stage.clientHeight-need-it.y*view.k}) }
+  update();
+}
+
+// Zoomen und Verschieben
+let idle=0;
+function set(v){
+  const W=stage.clientWidth,H=stage.clientHeight, k=Math.min(fitK*12,Math.max(fitK*.8,v.k)), cl=(p,size,room)=>Math.min(room*.6,Math.max(room*.25-size,p));
+  view={k,x:cl(v.x,M.w*k,W),y:cl(v.y,M.h*k,H)}; stage.classList.add('move'); clearTimeout(idle); idle=setTimeout(()=>stage.classList.remove('move'),160); update();
+}
+function fit(){
+  const W=stage.clientWidth,H=stage.clientHeight, px=Math.min(70,W*.07), py=30;
+  fitK=Math.min((W-px*2)/M.w,(H-py*2)/M.h); set({k:fitK,x:(W-M.w*fitK)/2,y:(H-M.h*fitK)/2});
+}
+const zoomAt=(f,cx,cy)=>{const k=Math.min(fitK*12,Math.max(fitK*.8,view.k*f)), r=k/view.k; set({k,x:cx-(cx-view.x)*r,y:cy-(cy-view.y)*r})};
+const mid=f=>zoomAt(f,stage.clientWidth/2,stage.clientHeight/2);
+$('z-in').onclick=()=>mid(1.5); $('z-out').onclick=()=>mid(1/1.5);
+stage.addEventListener('wheel',e=>{e.preventDefault(); const b=stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY*(e.deltaMode?.05:.0016)),e.clientX-b.left,e.clientY-b.top)},{passive:false});
+const pt=new Map(); let moved=0;
+stage.addEventListener('pointerdown',e=>{if(e.target.closest('#zoom,#card')) return; pt.set(e.pointerId,[e.clientX,e.clientY]); if(pt.size===1) moved=0});
+addEventListener('pointermove',e=>{
+  const p=pt.get(e.pointerId); if(!p) return; const n=[e.clientX,e.clientY], b=stage.getBoundingClientRect();
+  if(pt.size===1){const dx=n[0]-p[0],dy=n[1]-p[1]; moved+=Math.abs(dx)+Math.abs(dy); if(moved>4){stage.classList.add('drag'); set({k:view.k,x:view.x+dx,y:view.y+dy})}}
+  else{const o=[...pt].find(([i])=>i!==e.pointerId)[1], d=(a,c)=>Math.hypot(a[0]-c[0],a[1]-c[1]); moved=99; view.x+=(n[0]-p[0])/2; view.y+=(n[1]-p[1])/2; zoomAt(d(n,o)/Math.max(1,d(p,o)),(n[0]+o[0])/2-b.left,(n[1]+o[1])/2-b.top)}
+  pt.set(e.pointerId,n);
+});
+const up=e=>{pt.delete(e.pointerId); if(!pt.size) stage.classList.remove('drag')};
+addEventListener('pointerup',up); addEventListener('pointercancel',up);
+stage.addEventListener('click',e=>{if(moved>4){moved=0; e.stopPropagation(); return} if(sel&&!e.target.closest('.pin,.name,#zoom,#card')) select(null)},true);
+stage.addEventListener('keydown',e=>{const d={ArrowLeft:[70,0],ArrowRight:[-70,0],ArrowUp:[0,70],ArrowDown:[0,-70]}[e.key]; if(d) set({k:view.k,x:view.x+d[0],y:view.y+d[1]}); else if(e.key==='+') mid(1.5); else if(e.key==='-') mid(1/1.5); else if(e.key==='Escape') select(null); else return; e.preventDefault()});
+
+const press=()=>$('role').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===role));
+$('role').onclick=e=>{const b=e.target.closest('button'); if(!b||!M) return; role=b.dataset.v; press(); save(); floor(M.base); build()};
+$('map').onchange=()=>openMap($('map').value);
+addEventListener('hashchange',()=>{const h=location.hash.slice(1); if(M&&h!==M.id&&MAPS.some(m=>m.id===h)) openMap(h)});
+let size=''; const ro=new ResizeObserver(()=>{const n=stage.clientWidth+'x'+stage.clientHeight; if(M&&n!==size){size=n; fit()}}); ro.observe(stage);
+press();
+(async()=>{
+  try{const r=await fetch('data/maps.json'); if(!r.ok) throw 0; MAPS=await r.json()}catch(e){$('msg').textContent='Daten konnten nicht geladen werden. Lade die Seite neu.'; return}
+  const opt=l=>MAPS.filter(m=>m.late===l).map(m=>`<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  $('map').innerHTML=opt(false)+`<optgroup label="Erst später im Spiel">${opt(true)}</optgroup>`;
+  const h=location.hash.slice(1); openMap(MAPS.some(m=>m.id===h)?h:last);
+  document.fonts&&document.fonts.ready.then(()=>{if(items.length&&!sel) build()});
+})();
+}
+</script>
+</body>
+</html>
