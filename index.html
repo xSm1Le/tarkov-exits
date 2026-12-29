@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tarkov Extract-Karten</title>
-<meta name="description" content="Einfache Karte für neue Tarkov-Spieler: Map wählen, PMC oder Scav, und du siehst nur die Exits.">
+<meta name="description" content="Einfache Karte für neue Tarkov-Spieler: Map wählen, Season oder Normal, PMC oder Scav, und du siehst nur die Exits.">
 <meta property="og:title" content="Tarkov Extract-Karten">
 <meta property="og:description" content="Map wählen, Exits sehen. Mehr nicht.">
 <meta property="og:type" content="website">
@@ -21,25 +21,29 @@ button,select{font:inherit;color:inherit;cursor:pointer}
 [hidden]{display:none!important}
 i{display:inline-block;width:15px;height:15px;border-radius:50%;flex:none;background:var(--open);box-shadow:0 0 0 2px #0b0d08}
 i.need{background:#0b0d08;border:4px solid var(--need)}
+i.tr{background:none;box-shadow:none;border-radius:0}i.tr svg{display:block;width:100%;height:100%;fill:#fff;stroke:#0b0d08;stroke-width:1.5;overflow:visible}
 </style>
 </head>
 <body>
 
 <style>
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#map{height:48px;padding:0 40px 0 12px;margin-left:-12px;border:0;border-radius:4px;background:no-repeat right 12px center/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5l6 6 6-6' fill='none' stroke='%23eeecdf' stroke-width='2.5'/%3E%3C/svg%3E");appearance:none;font:700 30px/1 var(--cond);text-overflow:ellipsis}
+#map{margin-right:auto;height:48px;padding:0 40px 0 12px;margin-left:-12px;border:0;border-radius:4px;background:no-repeat right 12px center/16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 5l6 6 6-6' fill='none' stroke='%23eeecdf' stroke-width='2.5'/%3E%3C/svg%3E");appearance:none;font:700 30px/1 var(--cond);text-overflow:ellipsis}
 #map:hover{background-color:#282d1f}
 #map option,#map optgroup{font:16px Barlow,system-ui,sans-serif;background:var(--panel)}
-#role{display:flex;flex:none;border:1px solid var(--line);border-radius:4px;overflow:hidden}
-#role button{min-height:46px;padding:0 18px;border:0;background:none;color:var(--dim);font:600 19px/1 var(--cond)}
-#role button[aria-pressed=true]{background:var(--ink);color:#14170f}
-@media (max-width:480px){#map{font-size:25px}#role button{padding:0 13px}}
+.seg{display:flex;flex:none;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{min-height:46px;padding:0 18px;border:0;background:none;color:var(--dim);font:600 19px/1 var(--cond)}
+.seg button[aria-pressed=true]{background:var(--ink);color:#14170f}
+@media (max-width:560px){header{display:grid;grid-template-columns:1fr 1fr}#map{grid-column:1/-1;margin-right:0}.seg button{flex:1;padding:0 8px;min-height:44px}}
 </style>
 <header>
   <h1>Tarkov Extract-Karten</h1>
   <select id="map" aria-label="Map auswählen"></select>
-  <div id="role" role="group" aria-label="Ich spiele als">
+  <div class="seg" id="mode" role="group" aria-label="Spielmodus">
+    <button id="m-season" data-v="season">Season</button><button id="m-std" data-v="std">Normal</button>
+  </div>
+  <div class="seg" id="role" role="group" aria-label="Ich spiele als">
     <button id="r-pmc" data-v="pmc">PMC</button><button id="r-scav" data-v="scav">Scav</button>
   </div>
 </header>
@@ -81,7 +85,7 @@ footer small{font-size:13px;color:var(--dim);flex:1 1 100%}footer a{color:inheri
 <footer>
   <span><i></i>immer offen</span>
   <span><i class="need"></i>braucht etwas, antippen</span>
-  <span>Im Raid zweimal O drücken: zeigt deine Exits</span>
+  <span><i class="tr"><svg viewBox="0 0 16 16"><path d="M1 4h7V0l8 8-8 8v-4H1z"/></svg></i>Transit in eine andere Map</span>
   <small id="credit"></small>
 </footer>
 
@@ -89,9 +93,11 @@ footer small{font-size:13px;color:var(--dim);flex:1 1 100%}footer a{color:inheri
 {
 const $=i=>document.getElementById(i), esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const stage=$('stage'), pins=$('pins'), shadow=$('world').attachShadow({mode:'open'});
-let MAPS=[], M=null, items=[], sel=null, view={k:1,x:0,y:0}, fitK=1, token=0, draw=0, role='pmc', last='ground-zero';
-try{const s=JSON.parse(localStorage.getItem('extract-karten')||'{}'); if(s.role==='scav') role='scav'; if(s.map) last=s.map}catch(e){}
-const save=()=>{try{localStorage.setItem('extract-karten',JSON.stringify({map:M.id,role}))}catch(e){}};
+let MAPS=[], M=null, items=[], sel=null, view={k:1,x:0,y:0}, fitK=1, token=0, draw=0, role='pmc', mode='season', last='ground-zero';
+try{const s=JSON.parse(localStorage.getItem('extract-karten')||'{}'); if(s.role==='scav') role='scav'; if(s.mode2) mode=s.mode2; if(s.map) last=s.map}catch(e){}
+const save=()=>{try{localStorage.setItem('extract-karten',JSON.stringify({map:M.id,role,mode2:mode}))}catch(e){}};
+const nameOf=id=>(MAPS.find(m=>m.id===id)||{}).name||id;
+const label=e=>e.to?'Transit zu '+nameOf(e.to):e.d||e.n;   // Namen wie im deutschen Spiel
 const isOpen=e=>e.open||(role==='scav'&&e.scavOpen);
 
 // Spielkoordinaten [x,z] -> Zeichnung
@@ -106,7 +112,7 @@ async function openMap(id){
   if(location.hash.slice(1)!==M.id) history.replaceState(null,'','#'+M.id);
   shadow.innerHTML=''; pins.innerHTML=''; items=[]; select(null); $('msg').textContent='Karte lädt …';
   const cc='<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.de">CC BY-NC-SA 4.0</a>';
-  $('credit').innerHTML=({svg:`Karte: <a href="https://github.com/the-hideout/tarkov-dev-svg-maps">Shebuka u. a.</a>, ${cc}, Farben geändert. `,re3mr:`Karte: <a href="https://reemr.se">re3mr</a>, ${cc}, zugeschnitten. `}[M.credit]||'')+'Daten: <a href="https://tarkov.dev">tarkov.dev</a> und <a href="https://escapefromtarkov.fandom.com/wiki/Map_of_Tarkov">Wiki</a>, 29.12.2026. Gilt nicht für die PvP-Season. Inoffizielles Fanprojekt.';
+  $('credit').innerHTML=({svg:`Karte: <a href="https://github.com/the-hideout/tarkov-dev-svg-maps">Shebuka u. a.</a>, ${cc}, Farben geändert. `,re3mr:`Karte: <a href="https://reemr.se">re3mr</a>, ${cc}, zugeschnitten. `}[M.credit]||'')+'Daten: <a href="https://tarkov.dev">tarkov.dev</a> und <a href="https://escapefromtarkov.fandom.com/wiki/Map_of_Tarkov">Wiki</a>, 29.12.2026. Season-Regeln nach Spielerberichten (<a href="https://outputlag.com/guides/tarkov-season-2-extracts-gps/">outputlag</a>), teils unbestätigt. Inoffizielles Fanprojekt.';
   fit();
   try{
     let node;
@@ -124,12 +130,13 @@ function floor(f){
 
 function build(){
   pins.innerHTML=''; sel=null; $('card').hidden=true;
-  items=M.ex.filter(e=>e.s==='both'||e.s===role).map(e=>{
+  const season=mode==='season'&&M.sx, ex=season&&role==='pmc'?M.sx:M.ex.filter(e=>e.s==='both'||e.s===role), tr=(M.tr||[]).filter(t=>role==='pmc'||!t.pmc);
+  items=[...ex,...tr].map(e=>{
     const [x,y]=project(e), pin=document.createElement('button'), name=document.createElement('div');
-    pin.className='pin'; pin.innerHTML=isOpen(e)?'<i></i>':'<i class="need"></i>'; pin.setAttribute('aria-label',e.n); name.className='name'; name.textContent=e.n; pins.append(pin,name);
+    pin.className='pin'; pin.innerHTML=e.to?document.querySelector('footer i.tr').outerHTML:isOpen(e)?'<i></i>':'<i class="need"></i>'; pin.setAttribute('aria-label',label(e)); name.className='name'; name.textContent=label(e); pins.append(pin,name);
     const it={e,x,y,pin,name,w:name.offsetWidth,h:name.offsetHeight}; pin.onclick=name.onclick=()=>select(it); return it;
   });
-  $('msg').textContent=items.length?M.msg||'':'Auf dieser Map gibt es keine Scav-Exits.';
+  $('msg').textContent=!ex.length?'Auf dieser Map gibt es keine Scav-Exits.':season&&role==='scav'?'Scav-Exits in der Season sind noch nicht bestätigt. Hier siehst du die normalen.':M.msg||'';
   update();
 }
 const update=()=>{if(!draw) draw=requestAnimationFrame(()=>{draw=0; place()})};
@@ -139,7 +146,7 @@ function place(){
   const hit=a=>used.some(b=>a[0]<b[2]+1&&a[2]+1>b[0]&&a[1]<b[3]+1&&a[3]+1>b[1]);
   items.forEach(i=>{i.sx=i.x*k+x; i.sy=i.y*k+y; i.pin.style.transform=`translate(${i.sx}px,${i.sy}px)`; used.push([i.sx-10,i.sy-10,i.sx+10,i.sy+10])});
   const z=$('zoom'); if(z.offsetWidth) used.push([z.offsetLeft,z.offsetTop,z.offsetLeft+z.offsetWidth,z.offsetTop+z.offsetHeight]);
-  [...items].sort((a,b)=>(b===sel)-(a===sel)||isOpen(b.e)-isOpen(a.e)).forEach(i=>{
+  [...items].sort((a,b)=>(b===sel)-(a===sel)||!!a.e.to-!!b.e.to||!!isOpen(b.e)-!!isOpen(a.e)).forEach(i=>{
     const {w,h,sx,sy}=i, g=i===sel?18:14, opt=[[sx+g,sy-h/2],[sx-g-w,sy-h/2],[sx-w/2,sy-g-h],[sx-w/2,sy+g],[sx+g-4,sy-g-h+4],[sx-g-w+4,sy-g-h+4],[sx+g-4,sy+g-4],[sx-g-w+4,sy+g-4]];
     const inside=o=>o[0]>=2&&o[1]>=2&&o[0]+w<=W-2&&o[1]+h<=H-2;
     const o=opt.find(o=>inside(o)&&!hit([o[0],o[1],o[0]+w,o[1]+h]))||(i===sel?opt.find(inside)||opt[0]:null);
@@ -150,7 +157,7 @@ function place(){
 function select(it){
   sel=it; items.forEach(i=>{i.pin.classList.toggle('sel',i===it); i.name.classList.toggle('sel',i===it)});
   $('card').hidden=!it; floor(it&&it.e.f||M.base);
-  if(it){const e=it.e, o=isOpen(e); $('card').innerHTML=`<b>${esc(e.n)}</b><p>${o?'Immer offen. ':''}${e.t&&!(role==='scav'&&e.scavOpen)?esc(e.t):o?'Hinlaufen und warten, bis der Countdown abläuft.':''}</p>${e.d?`<small>Im deutschen Spiel: ${esc(e.d)}</small>`:''}`;
+  if(it){const e=it.e, o=isOpen(e); $('card').innerHTML=e.to?`<b>${esc(label(e))}</b><p>Bringt dich in die Map ${esc(nameOf(e.to))}, nicht nach Hause. Geht ab 1 Minute nach Raidstart. ${esc(e.t||'')}</p>`:`<b>${esc(label(e))}</b><p>${o?'Immer offen. ':''}${e.t&&!(role==='scav'&&e.scavOpen)?esc(e.t):o?'Hinlaufen und warten, bis der Countdown abläuft.':''}</p>${e.d?`<small>Englisch: ${esc(e.n)}</small>`:''}`;
     const need=$('card').offsetHeight+44; if(it.y*view.k+view.y>stage.clientHeight-need) set({...view,y:stage.clientHeight-need-it.y*view.k}) }
   update();
 }
@@ -182,8 +189,9 @@ addEventListener('pointerup',up); addEventListener('pointercancel',up);
 stage.addEventListener('click',e=>{if(moved>4){moved=0; e.stopPropagation(); return} if(sel&&!e.target.closest('.pin,.name,#zoom,#card')) select(null)},true);
 stage.addEventListener('keydown',e=>{const d={ArrowLeft:[70,0],ArrowRight:[-70,0],ArrowUp:[0,70],ArrowDown:[0,-70]}[e.key]; if(d) set({k:view.k,x:view.x+d[0],y:view.y+d[1]}); else if(e.key==='+') mid(1.5); else if(e.key==='-') mid(1/1.5); else if(e.key==='Escape') select(null); else return; e.preventDefault()});
 
-const press=()=>$('role').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===role));
+const press=()=>[['role',role],['mode',mode]].forEach(([g,v])=>$(g).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v)));
 $('role').onclick=e=>{const b=e.target.closest('button'); if(!b||!M) return; role=b.dataset.v; press(); save(); floor(M.base); build()};
+$('mode').onclick=e=>{const b=e.target.closest('button'); if(!b||!M) return; mode=b.dataset.v; press(); save(); floor(M.base); build()};
 $('map').onchange=()=>openMap($('map').value);
 addEventListener('hashchange',()=>{const h=location.hash.slice(1); if(M&&h!==M.id&&MAPS.some(m=>m.id===h)) openMap(h)});
 let size=''; const ro=new ResizeObserver(()=>{const n=stage.clientWidth+'x'+stage.clientHeight; if(M&&n!==size){size=n; fit()}}); ro.observe(stage);
